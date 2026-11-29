@@ -68,3 +68,53 @@ SELECT COUNT(DISTINCT p.id_penjualan) AS nota,
 FROM penjualan p
 JOIN detail_penjualan d ON d.id_penjualan = p.id_penjualan
 WHERE p.id_anggota IS NOT NULL;
+
+-- E.1 (AB-02): total nota dengan diskon 5% untuk anggota aktif, dibandingkan dengan bayar_penjualan
+-- Pembeli umum (id_anggota NULL) tidak mendapat diskon
+-- Harapan: 75 baris; PJ-2609-0001 total_bayar 11500, kembalian 8500;
+--          PJ-2609-0003 total_kotor 47000, total_bayar 44650, kembalian 30350
+SELECT p.no_nota_penjualan,
+       a.status_anggota,
+       SUM(d.qty_detail_penjualan * d.harga_satuan_detail_penjualan) AS total_kotor,
+       SUM(d.qty_detail_penjualan * d.harga_satuan_detail_penjualan)
+         * CASE WHEN a.status_anggota = 'aktif' THEN 0.95 ELSE 1 END AS total_bayar,
+       p.bayar_penjualan,
+       p.bayar_penjualan
+         - SUM(d.qty_detail_penjualan * d.harga_satuan_detail_penjualan)
+         * CASE WHEN a.status_anggota = 'aktif' THEN 0.95 ELSE 1 END AS kembalian
+FROM penjualan p
+JOIN detail_penjualan d ON d.id_penjualan = p.id_penjualan
+LEFT JOIN anggota a ON a.id_anggota = p.id_anggota
+GROUP BY p.id_penjualan, p.no_nota_penjualan, p.bayar_penjualan, a.status_anggota
+ORDER BY p.no_nota_penjualan;
+
+-- E.1 (AB-02): nota dengan kembalian lebih dari Rp4.000
+-- Harapan: 47 baris
+SELECT p.no_nota_penjualan,
+       a.status_anggota,
+       SUM(d.qty_detail_penjualan * d.harga_satuan_detail_penjualan) AS total_kotor,
+       SUM(d.qty_detail_penjualan * d.harga_satuan_detail_penjualan)
+         * CASE WHEN a.status_anggota = 'aktif' THEN 0.95 ELSE 1 END AS total_bayar,
+       p.bayar_penjualan,
+       p.bayar_penjualan
+         - SUM(d.qty_detail_penjualan * d.harga_satuan_detail_penjualan)
+         * CASE WHEN a.status_anggota = 'aktif' THEN 0.95 ELSE 1 END AS kembalian
+FROM penjualan p
+JOIN detail_penjualan d ON d.id_penjualan = p.id_penjualan
+LEFT JOIN anggota a ON a.id_anggota = p.id_anggota
+GROUP BY p.id_penjualan, p.no_nota_penjualan, p.bayar_penjualan, a.status_anggota
+HAVING kembalian > 4000
+ORDER BY p.no_nota_penjualan;
+
+-- E.2 (KI-01): omzet per kategori barang per bulan dengan WITH ROLLUP
+-- Harapan: 9 baris
+--   2026-09: ATK 239000, makanan 224000, minuman 228000, subtotal bulan (kategori NULL) 691000
+--   2026-10: ATK 196000, makanan 141000, minuman 170500, subtotal bulan (kategori NULL) 507500
+--   bulan NULL dan kategori NULL = total keseluruhan 1198500
+SELECT DATE_FORMAT(p.tgl_penjualan, '%Y-%m') AS bulan,
+       b.kategori_barang,
+       SUM(d.qty_detail_penjualan * d.harga_satuan_detail_penjualan) AS omzet
+FROM penjualan p
+JOIN detail_penjualan d ON d.id_penjualan = p.id_penjualan
+JOIN barang b ON b.id_barang = d.id_barang
+GROUP BY DATE_FORMAT(p.tgl_penjualan, '%Y-%m'), b.kategori_barang WITH ROLLUP;
